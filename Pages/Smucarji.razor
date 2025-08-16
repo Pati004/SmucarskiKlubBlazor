@@ -1,0 +1,251 @@
+﻿@page "/smucarji"
+@using SmucarskiKlubBlazor.Services
+@using SmucarskiKlubBlazor.Models
+@inject SmucarskiKlubService SkiService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Smucarji </PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Smucarji </h1>
+    <button class="btn btn-primary" @onclick="() => ShowModal(new Smucar())">
+        <i class="bi bi-plus-circle"></i>Dodaj smucarja
+    </button>
+</div>
+
+<div class="row mb-4">
+    <div class="col">
+        <div class="input-group">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Isci ..."
+                   @bind-value="searchTerm"
+                   @bind-value:event="oninput"
+                   @onkeyup="SearchSkiers" />
+            <button class="btn btn-primary" @onclick="SearchSkiers">
+                <i class="bi bi-search"></i> Search
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (loading)
+{
+    <div class="d-flex justify-content-center">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (smucarji == null || !smucarji.Any())
+{
+    <div class="alert alert-info">
+      Ni smucarjev.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped table-hover">
+            <thead>
+                <tr>
+                    <th>Ime</th>
+                    <th>Priimek</th>
+                    <th>Leto rojstva</th>
+                    <th>Starost</th>
+                    <th>Drzava</th>
+                    <th>Uredi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var skier in smucarji)
+                {
+                    <tr>
+                        <td>@skier.Ime</td>
+                        <td>@skier.Priimek</td>
+                        <td>@skier.LetoRojstva</td>
+                        <td>@(DateTime.Now.Year - skier.LetoRojstva)</td>
+                        <td>@skier.Drzava</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary me-2" @onclick="() => ShowModal(skier)">
+                                <i class="bi bi-pencil"></i> Edit
+                            </button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteSkier(skier)">
+                                <i class="bi bi-trash"></i> Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showModal)
+{
+    <div class="modal fade show" style="display: block;" aria-modal="true" role="dialog">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(selectedSkier.Id == 0 ? "Add New Skier" : "Edit Skier")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="selectedSkier" OnValidSubmit="SaveSkier">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary />
+
+                        <div class="mb-3">
+                            <label class="form-label">Ime</label>
+                            <InputText class="form-control" @bind-Value="selectedSkier.Ime" />
+                            <ValidationMessage For="@(() => selectedSkier.Ime)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Priimek </label>
+                            <InputText class="form-control" @bind-Value="selectedSkier.Priimek" />
+                            <ValidationMessage For="@(() => selectedSkier.Priimek)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Datum rojstva</label>
+                            <InputNumber class="form-control" @bind-Value="selectedSkier.LetoRojstva" />
+                            <ValidationMessage For="@(() => selectedSkier.LetoRojstva)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Drzava</label>
+                            <InputText class="form-control" @bind-Value="selectedSkier.Drzava" />
+                            <ValidationMessage For="@(() => selectedSkier.Drzava)" />
+                        </div>
+
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Save</button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
+@code {
+    private List<Smucar> smucarji = new();
+    private bool loading = true;
+    private string searchTerm = "";
+    private System.Timers.Timer searchTimer;
+    private bool showModal = false;
+    private Smucar selectedSkier = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        searchTimer = new System.Timers.Timer(300);
+        searchTimer.Elapsed += async (sender, e) => await SearchWithDebounce();
+        searchTimer.AutoReset = false;
+
+        await LoadSkiers();
+    }
+
+    private async Task LoadSkiers()
+    {
+        try
+        {
+            loading = true;
+            StateHasChanged();
+
+            var searchTerms = searchTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string firstName = searchTerms.FirstOrDefault() ?? "";
+            string lastName = searchTerms.Skip(1).FirstOrDefault() ?? "";
+
+            smucarji = await SkiService.GetSmucarjiAsync(firstName, lastName);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Napaka: {ex.Message}");
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SearchSkiers()
+    {
+        searchTimer.Stop();
+        searchTimer.Start();
+    }
+
+    private async Task SearchWithDebounce()
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadSkiers();
+            StateHasChanged();
+        });
+    }
+
+    private void ShowModal(Smucar skier)
+    {
+        selectedSkier = new Smucar
+            {
+                Id = skier.Id,
+                Ime = skier.Ime,
+                Priimek = skier.Priimek,
+                LetoRojstva = skier.LetoRojstva,
+                Drzava = skier.Drzava
+            };
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        selectedSkier = new Smucar();
+    }
+
+    private async Task SaveSkier()
+    {
+        try
+        {
+            if (selectedSkier.Id == 0)
+            {
+                await SkiService.CreateSmucarAsync(selectedSkier);
+            }
+            else
+            {
+                await SkiService.UpdateSmucarAsync(selectedSkier.Id, selectedSkier);
+            }
+
+            CloseModal();
+            await LoadSkiers();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Napaka: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteSkier(Smucar skier)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Zelite izbrisati?"))
+        {
+            try
+            {
+                await SkiService.DeleteSmucarAsync(skier.Id);
+                await LoadSkiers();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Napaka: {ex.Message}");
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        searchTimer?.Dispose();
+    }
+}

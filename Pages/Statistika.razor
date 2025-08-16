@@ -1,0 +1,102 @@
+﻿@page "/"
+@using SmucarskiKlubBlazor.Services
+@using SmucarskiKlubBlazor.Models
+@inject SmucarskiKlubService SkiService
+@inject IJSRuntime JSRuntime
+
+<h1 class="mb-4">Statiskita</h1>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Drzave z najvec smucarjev</h5>
+                <div id="countryChart" style="width: 100%; min-height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Najstarejsi smucarji</h5>
+                <div id="oldestSkiersChart" style="width: 100%; min-height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Klubi z najvec smucarjev</h5>
+                <div id="clubsChart" style="width: 100%; min-height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Mesta z najvec klubov</h5>
+                <div id="citiesChart" style="width: 100%; min-height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string? errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var skiers = await SkiService.GetSmucarjiAsync();
+                var clubs = await SkiService.GetKlubiAsync();
+                int currentYear = DateTime.Now.Year;
+
+                var countryData = skiers
+                    .GroupBy(s => s.Drzava)
+                    .Select(g => new { country = g.Key, count = g.Count() })
+                    .OrderByDescending(x => x.count)
+                    .Take(5)
+                    .ToList();
+
+                var oldestSkiersData = skiers
+                    .Select(s => new
+                    {
+                        name = $"{s.Ime} {s.Priimek}",
+                        age = currentYear - s.LetoRojstva
+                    })
+                    .OrderByDescending(x => x.age)
+                    .Take(5)
+                    .ToList();
+
+                var clubsData = clubs
+                    .OrderByDescending(c => c.SteviloSmucarjev)
+                    .Take(5)
+                    .Select(c => new { name = c.Ime, count = c.SteviloSmucarjev })
+                    .ToList();
+
+                var citiesData = clubs
+                    .GroupBy(c => c.Mesto)
+                    .Select(g => new { city = g.Key, count = g.Count() })
+                    .OrderByDescending(x => x.count)
+                    .Take(5)
+                    .ToList();
+
+                await JSRuntime.InvokeVoidAsync("createCountryChart", countryData);
+                await JSRuntime.InvokeVoidAsync("createOldestSkiersChart", oldestSkiersData);
+                await JSRuntime.InvokeVoidAsync("createClubsChart", clubsData);
+                await JSRuntime.InvokeVoidAsync("createCitiesChart", citiesData);
+            }
+            catch (Exception ex)
+            {
+                errorMessage = ex.Message;
+                Console.WriteLine($"Error: {ex}");
+            }
+        }
+    }
+}
